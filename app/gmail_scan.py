@@ -176,13 +176,24 @@ def _q(s: str) -> str:
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def scan(host: str, user: str, password: str, lookback_days: int, seen: set[str], max_msgs: int = 150) -> dict:
-    """Blocking. Returns {'messages': [{key, subject, sender, date, numbers{n:conf}}], 'checked': int}."""
-    imap = imaplib.IMAP4_SSL(host, 993, timeout=60)
-    try:
-        imap.login(user, password)
+MAX_BYTES = 256 * 1024  # shipping details are near the top; skip big attachments
+
+
+class _Conn:
+    """IMAP connection that can reconnect and re-select the mailbox."""
+
+    def __init__(self, host, user, password, log):
+        self.host, self.user, self.password, self.log = host, user, password, log
+        self.imap = None
+        self.mailbox = "INBOX"
+        self.uidv = "0"
+
+    def open(self):
+        self.close()
+        self.imap = imaplib.IMAP4_SSL(self.host, 993, timeout=60)
+        self.imap.login(self.user, self.password)
         mailbox = "INBOX"
-        typ, boxes = imap.list()
+        _typ, boxes = self.imap.list()
         for b in boxes or []:
             line = b.decode(errors="replace") if isinstance(b, bytes) else str(b)
             if "\\All" in line:
@@ -190,45 +201,114 @@ def scan(host: str, user: str, password: str, lookback_days: int, seen: set[str]
                 break
         if not mailbox.startswith('"'):
             mailbox = _q(mailbox)
-        typ, _ = imap.select(mailbox, readonly=True)
+        typ, _ = self.imap.select(mailbox, readonly=True)
         if typ != "OK":
-            imap.select("INBOX", readonly=True)
-        uidv = (imap.response("UIDVALIDITY")[1] or [b"0"])[0]
-        uidv = uidv.decode() if isinstance(uidv, bytes) else str(uidv)
+            mailbox = "INBOX"
+            self.imap.select(mailbox, readonly=True)
+        self.mailbox = mailbox
+        uidv = (self.imap.response("UIDVALIDITY")[1] or [b"0"])[0]
+        self.uidv = uidv.decode() if isinstance(uidv, bytes) else str(uidv)
 
-        query = f"newer_than:{lookback_days}d {SEARCH}"
+    def close(self):
+        if self.imap is not None:
+            try:
+                self.imap.logout()
+            except Exception:
+                pass
+        self.imap = None
+
+
+def _search(conn: _Conn, lookback_days: int, log) -> list[str]:
+    query = f"newer_than:{lookback_days}d {SEARCH}"
+    imap = conn.imap
+    try:
+        # Send the Gmail query as an IMAP literal: avoids quoting problems with nested "phrases".
+        imap.literal = query.encode("utf-8")
+        typ, data = imap.uid("SEARCH", "CHARSET", "UTF-8", "X-GM-RAW")
+        if typ != "OK":
+            raise imaplib.IMAP4.error(f"search returned {typ}")
+    except imaplib.IMAP4.abort:
+        raise
+    except imaplib.IMAP4.error as e:  # not Gmail, or Gmail refused the query: plain date search
+        log.warning("Gmail search not accepted (%s); falling back to date-only search", e)
+        since = (datetime.now() - timedelta(days=lookback_days)).strftime("%d-%b-%Y")
+        typ, data = imap.uid("SEARCH", "SINCE", since)
+    uids = (data[0] or b"").split() if data else []
+    return [u.decode() for u in uids][::-1]  # newest first
+
+
+def _parse(key: str, raw: bytes) -> dict:
+    msg = email.message_from_bytes(raw)
+    subject = _dec(msg.get("Subject"))
+    name, addr = email.utils.parseaddr(_dec(msg.get("From")))
+    if subject.startswith("📦"):  # our own notifications
+        return {"key": key, "numbers": {}}
+    text, urls = message_text(msg)
+    return {
+        "key": key, "subject": subject[:200], "sender": name or addr.split("@")[0], "from": addr,
+        "date": msg.get("Date", ""), "numbers": extract(subject + "\n" + text, urls),
+    }
+
+
+def scan(host: str, user: str, password: str, lookback_days: int, seen: set[str], max_msgs: int = 150,
+         log=None) -> dict:
+    """Blocking. Returns {'messages': [...], 'checked', 'matched', 'skipped', 'error'?}.
+
+    Keeps whatever was read before a failure, reconnects once per problem, and skips a message
+    Gmail refuses twice — so one bad message or a dropped connection can't stall every future scan.
+    """
+    import logging
+    log = log or logging.getLogger("parceldeck")
+    conn = _Conn(host, user, password, log)
+    out, skipped, step = [], 0, "connect"
+    try:
+        conn.open()
+        step = "search"
         try:
-            typ, data = imap.uid("SEARCH", "X-GM-RAW", _q(query))
-        except imaplib.IMAP4.error:  # not Gmail: plain IMAP fallback
-            since = (datetime.now() - timedelta(days=lookback_days)).strftime("%d-%b-%Y")
-            typ, data = imap.uid("SEARCH", "SINCE", since)
-        uids = (data[0] or b"").split() if data else []
-        uids = [u.decode() for u in uids][::-1]  # newest first
-        todo = [u for u in uids if f"{uidv}:{u}" not in seen][:max_msgs]
+            uids = _search(conn, lookback_days, log)
+        except (imaplib.IMAP4.abort, OSError) as e:
+            log.warning("Email scan: connection dropped during search (%s); reconnecting", e)
+            conn.open()
+            uids = _search(conn, lookback_days, log)
+        todo = [u for u in uids if f"{conn.uidv}:{u}" not in seen][:max_msgs]
+        log.info("Email scan: %d shipping-type email(s) in the last %d day(s), %d not read yet",
+                 len(uids), lookback_days, len(todo))
 
-        out = []
+        consecutive_fail = 0
         for uid in todo:
-            typ, msgdata = imap.uid("FETCH", uid, "(BODY.PEEK[])")
-            raw = next((x[1] for x in msgdata or [] if isinstance(x, tuple)), None)
-            key = f"{uidv}:{uid}"
-            if not raw:
+            step = f"fetch UID {uid}"
+            key = f"{conn.uidv}:{uid}"
+            raw = None
+            for attempt in (1, 2):
+                try:
+                    _typ, msgdata = conn.imap.uid("FETCH", uid, f"(BODY.PEEK[]<0.{MAX_BYTES}>)")
+                    raw = next((x[1] for x in msgdata or [] if isinstance(x, tuple)), b"")
+                    break
+                except (imaplib.IMAP4.abort, OSError) as e:
+                    log.warning("Email scan: connection dropped on UID %s (attempt %d): %s", uid, attempt, e)
+                    conn.open()
+            if raw is None:  # refused twice: skip it so it can't block later scans
+                skipped += 1
+                consecutive_fail += 1
                 out.append({"key": key, "numbers": {}})
+                if consecutive_fail >= 3:
+                    # The connection is dead, not one bad message: un-skip these so the next scan retries them.
+                    del out[-consecutive_fail:]
+                    skipped -= consecutive_fail
+                    raise imaplib.IMAP4.abort("Gmail keeps dropping the connection")
                 continue
-            msg = email.message_from_bytes(raw)
-            subject = _dec(msg.get("Subject"))
-            name, addr = email.utils.parseaddr(_dec(msg.get("From")))
-            if subject.startswith("📦"):  # our own notifications
+            consecutive_fail = 0
+            try:
+                out.append(_parse(key, raw) if raw else {"key": key, "numbers": {}})
+            except Exception as e:  # malformed message: skip, don't fail the scan
+                log.warning("Email scan: could not parse UID %s: %s", uid, e)
                 out.append({"key": key, "numbers": {}})
-                continue
-            text, urls = message_text(msg)
-            nums = extract(subject + "\n" + text, urls)
-            out.append({
-                "key": key, "subject": subject[:200], "sender": name or addr.split("@")[0], "from": addr,
-                "date": msg.get("Date", ""), "numbers": nums,
-            })
-        return {"messages": out, "checked": len(todo), "matched": len(uids)}
+        return {"messages": out, "checked": len(out), "matched": len(uids), "skipped": skipped}
+    except Exception as e:
+        if not out:
+            raise RuntimeError(f"{step}: {e}") from e
+        log.warning("Email scan stopped at %s (%s); keeping %d email(s) read so far", step, e, len(out))
+        return {"messages": out, "checked": len(out), "matched": len(out), "skipped": skipped,
+                "error": f"partial scan, stopped at {step}: {e}"}
     finally:
-        try:
-            imap.logout()
-        except Exception:
-            pass
+        conn.close()

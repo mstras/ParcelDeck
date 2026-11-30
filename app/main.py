@@ -727,8 +727,9 @@ async def email_scan_once() -> dict:
         added = (await add_entries(to_add, source="email"))["added"] if to_add else []
         if added:
             await notify("📦 New packages from email", f"Now tracking {len(added)}: " + ", ".join(l for n, l in to_add if n in added)[:300])
-        EMAIL_STATE.update(last_scan=now_iso(), last_error="", last_checked=res["checked"], last_added=len(added))
-        log.info("Email scan: %d new message(s), %d added, %d queued for review", res["checked"], len(added), queued)
+        EMAIL_STATE.update(last_scan=now_iso(), last_error=res.get("error", ""), last_checked=res["checked"], last_added=len(added))
+        log.info("Email scan: %d new message(s), %d added, %d queued for review%s", res["checked"], len(added), queued,
+                 f", {res['skipped']} skipped" if res.get("skipped") else "")
         return {"checked": res["checked"], "added": added, "queued": queued}
     except Exception as e:
         msg = str(e)
