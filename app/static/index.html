@@ -3,7 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0f1115">
+<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="light dark">
+<script>
+// Apply saved appearance before first paint (system | light | dark).
+(function(){try{var t=localStorage.getItem("pd_theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch(e){}})();
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -11,8 +17,10 @@
 <link rel="apple-touch-icon" href="/icon.svg">
 <title>ParcelDeck</title>
 <style>
-:root{--bg:#0f1115;--panel:#171a21;--panel2:#1e222b;--line:#2a2f3a;--text:#e8eaf0;--muted:#8b93a5;--accent:#f5a524;
---ok:#3ecf8e;--info:#5aa9ff;--warn:#f5a524;--bad:#ff5d5d;--idle:#6b7385;--radius:14px}
+:root{--radius:14px;--bg:#0f1115;--panel:#171a21;--panel2:#1e222b;--line:#2a2f3a;--text:#e8eaf0;--text2:#c9cedb;--muted:#8b93a5;--accent:#f5a524;--accent-text:#f5a524;--on-accent:#1a1200;--ok:#3ecf8e;--info:#5aa9ff;--warn:#f5a524;--bad:#ff5d5d;--idle:#6b7385;--hover:#3a4150;--toast:#2a2f3a;--toast-text:#e8eaf0;--banner-bg:#2b2110;--banner-line:#5a4416;--banner-text:#f3d39a;--danger-line:#4a2a2e;--backdrop:#000a;color-scheme:dark}
+@media (prefers-color-scheme: light){:root:not([data-theme=dark]){--bg:#f4f5f7;--panel:#ffffff;--panel2:#f1f3f6;--line:#dde1e8;--text:#151922;--text2:#2b3140;--muted:#5d6676;--accent:#f5a524;--accent-text:#9a5b00;--on-accent:#1a1200;--ok:#11855a;--info:#2263c9;--warn:#9a5b00;--bad:#d1242f;--idle:#7a8292;--hover:#c3cad6;--toast:#151922;--toast-text:#f4f5f7;--banner-bg:#fff4dc;--banner-line:#efc66f;--banner-text:#6b4a00;--danger-line:#f1c3c6;--backdrop:#0007;color-scheme:light}}
+:root[data-theme=light]{--bg:#f4f5f7;--panel:#ffffff;--panel2:#f1f3f6;--line:#dde1e8;--text:#151922;--text2:#2b3140;--muted:#5d6676;--accent:#f5a524;--accent-text:#9a5b00;--on-accent:#1a1200;--ok:#11855a;--info:#2263c9;--warn:#9a5b00;--bad:#d1242f;--idle:#7a8292;--hover:#c3cad6;--toast:#151922;--toast-text:#f4f5f7;--banner-bg:#fff4dc;--banner-line:#efc66f;--banner-text:#6b4a00;--danger-line:#f1c3c6;--backdrop:#0007;color-scheme:light}
+:root[data-theme=dark]{--bg:#0f1115;--panel:#171a21;--panel2:#1e222b;--line:#2a2f3a;--text:#e8eaf0;--text2:#c9cedb;--muted:#8b93a5;--accent:#f5a524;--accent-text:#f5a524;--on-accent:#1a1200;--ok:#3ecf8e;--info:#5aa9ff;--warn:#f5a524;--bad:#ff5d5d;--idle:#6b7385;--hover:#3a4150;--toast:#2a2f3a;--toast-text:#e8eaf0;--banner-bg:#2b2110;--banner-line:#5a4416;--banner-text:#f3d39a;--danger-line:#4a2a2e;--backdrop:#000a;color-scheme:dark}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
 button,input,textarea,select{font:inherit;color:inherit}
 .wrap{max-width:860px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 16px 90px}
@@ -28,9 +36,9 @@ header .sp{flex:1}
 #num{flex:2 1 220px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;text-transform:uppercase}
 #num::placeholder{text-transform:none;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
 #label{flex:1 1 160px}
-.btn{background:var(--accent);color:#1a1200;border:0;border-radius:10px;padding:10px 16px;font-weight:650;cursor:pointer}
+.btn{background:var(--accent);color:var(--on-accent);border:0;border-radius:10px;padding:10px 16px;font-weight:650;cursor:pointer}
 .btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:500}
-.btn.danger{background:transparent;color:var(--bad);border:1px solid #4a2a2e}
+.btn.danger{background:transparent;color:var(--bad);border:1px solid var(--danger-line)}
 .btn:disabled{opacity:.6;cursor:wait}
 .links{font-size:13px;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap}
 .links a{color:var(--muted);cursor:pointer;text-decoration:underline dotted}
@@ -40,15 +48,15 @@ header .sp{flex:1}
 .tab .c{opacity:.6;margin-left:4px;font-size:13px}
 .list{display:grid;gap:10px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 14px 12px;cursor:pointer;display:grid;gap:8px;transition:border-color .15s}
-.card:hover{border-color:#3a4150}
+.card:hover{border-color:var(--hover)}
 .top{display:flex;align-items:flex-start;gap:10px}
 .title{font-weight:650;flex:1;min-width:0}
 .title small{display:block;font-weight:400;color:var(--muted);font-family:ui-monospace,Menlo,monospace;font-size:12.5px;margin-top:1px;overflow:hidden;text-overflow:ellipsis}
 .pill{font-size:12px;font-weight:650;padding:3px 9px;border-radius:999px;white-space:nowrap;border:1px solid currentColor}
-.s-Delivered{color:var(--ok)} .s-OutForDelivery,.s-AvailableForPickup{color:var(--accent)}
+.s-Delivered{color:var(--ok)} .s-OutForDelivery,.s-AvailableForPickup{color:var(--accent-text)}
 .s-InTransit,.s-InfoReceived{color:var(--info)} .s-Exception,.s-DeliveryFailure{color:var(--bad)}
 .s-NotFound,.s-Pending,.s-Expired{color:var(--idle)}
-.last{color:#c9cedb;font-size:14px}
+.last{color:var(--text2);font-size:14px}
 .meta{display:flex;gap:12px;color:var(--muted);font-size:12.5px;flex-wrap:wrap}
 .bar{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
 .bar i{height:4px;border-radius:4px;background:var(--line)}
@@ -56,9 +64,10 @@ header .sp{flex:1}
 .err{color:var(--bad);font-size:13px}
 .empty{color:var(--muted);text-align:center;padding:50px 10px}
 dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:0;width:min(640px,96vw);max-height:90vh}
-dialog::backdrop{background:#000a}
+dialog::backdrop{background:var(--backdrop)}
 .dh{padding:18px 18px 10px;border-bottom:1px solid var(--line)}
 .db{padding:14px 18px;overflow:auto;max-height:60vh}
+.db:focus,.db:focus-visible{outline:none}
 .df{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap}
 .tl{list-style:none;margin:0;padding:0}
 .tl li{position:relative;padding:0 0 16px 22px;border-left:2px solid var(--line);margin-left:6px}
@@ -66,15 +75,24 @@ dialog::backdrop{background:#000a}
 .tl li::before{content:"";position:absolute;left:-7px;top:3px;width:12px;height:12px;border-radius:50%;background:var(--panel);border:2px solid var(--idle)}
 .tl li:first-child::before{border-color:var(--accent);background:var(--accent)}
 .tl .d{font-size:14px}.tl .w{font-size:12.5px;color:var(--muted)}
+.mapbox{margin:0 0 14px}
+#map{height:250px;border-radius:12px;border:1px solid var(--line);overflow:hidden;z-index:0;background:var(--panel2)}
+.mapnote{font-size:12.5px;color:var(--muted);margin-top:6px}.mapnote:empty{display:none}
+.leaflet-container{font:inherit;background:var(--panel2)}
+.leaflet-tooltip{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 14px #0003;font-size:12.5px;max-width:240px;white-space:normal}
+.leaflet-tooltip-top:before{border-top-color:var(--line)}
+.leaflet-control-attribution{background:color-mix(in srgb,var(--panel) 80%,transparent)!important;color:var(--muted)!important;font-size:10px}
+.leaflet-control-attribution a{color:var(--muted)!important}
+.leaflet-bar a{background:var(--panel)!important;color:var(--text)!important;border-color:var(--line)!important}
 .prov{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-left:4px}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13.5px;margin-bottom:14px}
 .kv b{color:var(--muted);font-weight:500}
 .mono{font-family:ui-monospace,Menlo,monospace}
-.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2a2f3a;padding:10px 16px;border-radius:10px;opacity:0;transition:.2s;pointer-events:none;max-width:90vw}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--toast);color:var(--toast-text);padding:10px 16px;border-radius:10px;opacity:0;transition:.2s;pointer-events:none;max-width:90vw}
 .toast.on{opacity:1}
-.banner{background:#2b2110;border:1px solid #5a4416;color:#f3d39a;border-radius:12px;padding:10px 12px;margin-bottom:14px;font-size:14px}
-.found{border:1px dashed #5a4416;border-radius:var(--radius);padding:10px 12px;margin-bottom:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
-.found h3{margin:0;font-size:13px;color:var(--accent);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.banner{background:var(--banner-bg);border:1px solid var(--banner-line);color:var(--banner-text);border-radius:12px;padding:10px 12px;margin-bottom:14px;font-size:14px}
+.found{border:1px dashed var(--banner-line);border-radius:var(--radius);padding:10px 12px;margin-bottom:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.found h3{margin:0;font-size:13px;color:var(--accent-text);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .fi{display:flex;gap:8px;align-items:center;min-width:0}.fi .t{flex:1;min-width:0;overflow:hidden}.fi .t .mono{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fi .btn{flex-shrink:0}
 .fi .t small{display:block;color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fi .btn{padding:6px 12px;font-size:13px}
@@ -126,6 +144,20 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let view = "active", cfg = {};
 const STEPS = {InfoReceived:1, InTransit:2, AvailableForPickup:3, OutForDelivery:3, DeliveryFailure:3, Exception:2, Delivered:4};
+
+// ---- appearance (system / light / dark)
+function getTheme() { try { return localStorage.getItem("pd_theme") || "system"; } catch { return "system"; } }
+function setTheme(t) {
+  try { t === "system" ? localStorage.removeItem("pd_theme") : localStorage.setItem("pd_theme", t); } catch {}
+  if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  else delete document.documentElement.dataset.theme;
+  document.dispatchEvent(new Event("pd-theme"));
+}
+function isDark() {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => document.dispatchEvent(new Event("pd-theme")));
 
 async function api(path, opts = {}) {
   const r = await fetch(path, {headers: {"Content-Type": "application/json"}, ...opts,
@@ -189,6 +221,8 @@ async function load() {
 async function openDetail(id) {
   const p = await api("/api/packages/" + id);
   const D = $("#detail");
+  currentDetail = id;
+  if (mapState) { mapState.map.remove(); mapState = null; }
   D.innerHTML = `<div class="dh"><div class="top"><div class="title" style="font-size:17px">${esc(p.label || p.number)}<small>${esc(p.number)}</small></div><span class="pill s-${esc(p.status)}">${esc(p.status_label)}</span></div></div>
   <div class="db">
     <div class="kv">
@@ -198,6 +232,7 @@ async function openDetail(id) {
       <b>Checked</b><span>${p.last_checked ? ago(p.last_checked) : "never"}</span>
       ${p.register_error ? `<b>Error</b><span class="err">${esc(p.register_error)}</span>` : ""}
     </div>
+    ${cfg.map && p.events.length ? `<div class="mapbox" id="mapBox" hidden><div id="map"></div><div class="mapnote" id="mapNote"></div></div>` : ""}
     ${p.events.length ? `<ul class="tl">${p.events.map(e => `<li><div class="d">${esc(e.description)}</div><div class="w">${fmt(e.time)}${e.location ? " · " + esc(e.location) : ""}${p.providers.length > 1 && e.provider ? `<span class="prov">${esc(e.provider)}</span>` : ""}</div></li>`).join("")}</ul>`
       : `<div class="empty" style="padding:20px">No scans yet. New numbers (especially AliExpress) can take 1–3 days to show events.</div>`}
   </div>
@@ -239,7 +274,90 @@ async function openDetail(id) {
   }
   D.oninput = e => { if (e.target.id === "carrierQ") { clearTimeout(t); t = setTimeout(() => searchCarriers(q().value), 200); } };
   if (!D.open) D.showModal();
+  if ($("#mapBox")) loadRoute(id, p.status);
 }
+
+// ---- journey map
+let currentDetail = null, mapState = null, leafletP = null;
+const TILES = {
+  light: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+  dark: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+};
+function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  return leafletP ||= new Promise((res, rej) => {
+    const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "/static/vendor/leaflet/leaflet.css"; document.head.appendChild(l);
+    const sc = document.createElement("script"); sc.src = "/static/vendor/leaflet/leaflet.js"; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc);
+  });
+}
+// Keep each longitude within 180° of the previous one so lines take the short way (e.g. across the Pacific).
+function unwrap(stops) {
+  let prev = null;
+  return stops.map(s => { let lon = s.lon; if (prev !== null) { while (lon - prev > 180) lon -= 360; while (lon - prev < -180) lon += 360; } prev = lon; return [s.lat, lon]; });
+}
+// Gentle curved arc between two [lat, lon] points (quadratic Bézier, bowed toward the pole).
+// True great circles look wrong on a flat map: Asia→US legs loop up past 80°N and squash everything else.
+function arc(a, b, n = 40) {
+  const dLat = b[0] - a[0], dLon = b[1] - a[1], len = Math.hypot(dLat, dLon);
+  if (len < 1.5) return [a, b];  // short hop: straight line
+  let nx = -dLon / len, ny = dLat / len;            // unit normal
+  if (nx < 0) { nx = -nx; ny = -ny; }               // bow northward
+  const h = Math.min(len * 0.18, 18);               // bow height in degrees
+  const c = [(a[0] + b[0]) / 2 + nx * h, (a[1] + b[1]) / 2 + ny * h];
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, u = 1 - t;
+    pts.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]);
+  }
+  return pts;
+}
+async function loadRoute(id, status, tries = 0) {
+  let r;
+  try { r = await api(`/api/packages/${id}/route`); } catch { return; }
+  const box = $("#mapBox"), note = $("#mapNote");
+  if (!box || currentDetail !== id) return;
+  const again = () => { if (r.pending && tries < 10) setTimeout(() => { if (currentDetail === id && $("#detail").open) loadRoute(id, status, tries + 1); }, 2500); };
+  const plural = n => n === 1 ? "" : "s";
+  if (!r.stops.length) {
+    if (r.pending && tries < 10) { box.hidden = false; $("#map").hidden = true; note.textContent = `Finding ${r.pending} place${plural(r.pending)} for the map…`; again(); }
+    else box.hidden = true;
+    return;
+  }
+  box.hidden = false; $("#map").hidden = false;
+  try { await loadLeaflet(); } catch { box.hidden = true; return; }
+  if (currentDetail !== id) return;
+  drawMap(r.stops, status);
+  note.textContent = r.pending ? `Finding ${r.pending} more place${plural(r.pending)}…`
+    : r.unlocated > 0 ? `${r.unlocated} scan${plural(r.unlocated)} had no location that could be mapped.` : "";
+  again();
+}
+function drawMap(stops, status) {
+  if (mapState) { mapState.map.remove(); mapState = null; }
+  const map = L.map("map", { scrollWheelZoom: false, zoomSnap: 0.5 });
+  const tiles = L.tileLayer(TILES[isDark() ? "dark" : "light"], {
+    subdomains: "abcd", maxZoom: 18,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>',
+  }).addTo(map);
+  const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
+  const ll = unwrap(stops), path = [ll[0]];
+  for (let i = 1; i < ll.length; i++) path.push(...arc(ll[i - 1], ll[i]).slice(1));
+  if (ll.length > 1) {
+    L.polyline(path, { color: v("--accent"), weight: 6, opacity: 0.18 }).addTo(map);  // soft glow
+    L.polyline(path, { color: v("--accent"), weight: 2.5, opacity: 0.95 }).addTo(map);
+  }
+  const endColor = status === "Delivered" ? v("--ok") : v("--accent");
+  ll.forEach((pt, i) => {
+    const last = i === ll.length - 1, st = stops[i], e = st.events[st.events.length - 1];
+    L.circleMarker(pt, { radius: last ? 8 : 4.5, weight: 2, color: last ? endColor : v("--muted"), fillColor: last ? endColor : v("--panel"), fillOpacity: 1 })
+      .addTo(map)
+      .bindTooltip(`<b>${esc(st.place)}</b><br>${esc(e.description)}<br><span style="opacity:.7">${fmt(e.time)}</span>`, { direction: "top", offset: [0, -6] });
+  });
+  if (ll.length === 1) map.setView(ll[0], 9);
+  else map.fitBounds(L.latLngBounds(path), { padding: [26, 26], maxZoom: 10 });
+  mapState = { map, tiles };
+  setTimeout(() => map.invalidateSize(), 50);
+}
+document.addEventListener("pd-theme", () => { if (mapState) mapState.tiles.setUrl(TILES[isDark() ? "dark" : "light"]); });
 
 async function add(body, btn) {
   btn.disabled = true;
@@ -260,6 +378,7 @@ $("#addForm").onsubmit = async e => {
   e.preventDefault();
   if (await add({number: $("#num").value.trim(), label: $("#label").value.trim()}, $("#addBtn"))) { $("#num").value = ""; $("#label").value = ""; }
 };
+$("#detail").addEventListener("close", () => { currentDetail = null; if (mapState) { mapState.map.remove(); mapState = null; } });
 $("#bulkLink").onclick = () => $("#bulk").showModal();
 $("#bulkGo").onclick = async () => { if (await add({numbers: $("#bulkText").value}, $("#bulkGo"))) { $("#bulkText").value = ""; $("#bulk").close(); } };
 $("#tabs").onclick = e => { const v = e.target.closest(".tab")?.dataset.v; if (v) { view = v; setTab(); load(); } };
@@ -273,6 +392,8 @@ $("#settingsBtn").onclick = async () => {
     : `${esc(em.address)} · every ${em.every} min · ${em.mode === "auto" ? "auto-add" : "review all"}<br><span style="color:var(--muted)">${em.last_scan ? "Last scan " + ago(em.last_scan) + ` (${em.last_checked} new email${em.last_checked == 1 ? "" : "s"}, ${em.last_added} added)` : "Not scanned yet"}</span>${em.last_error ? `<br><span class="err">${esc(em.last_error)}</span>` : ""}`;
   const qt = qd.error ? `<span class="err">${esc(qd.error)}</span>` : `${esc(qd.quota_remain ?? "?")} of ${esc(qd.quota_total ?? "?")} remaining <span style="color:var(--muted)">(used ${esc(qd.quota_used ?? "?")}, today ${esc(qd.today_used ?? "?")})</span>`;
   S.innerHTML = `<div class="dh"><b>Status</b></div><div class="db"><div class="kv">
+    <b>Appearance</b><span><select id="themeSel" style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 8px">
+      ${["system", "light", "dark"].map(t => `<option value="${t}" ${getTheme() === t ? "selected" : ""}>${t[0].toUpperCase() + t.slice(1)}</option>`).join("")}</select></span>
     <b>17TRACK key</b><span>${cfg.api_key_set ? "✓ set" : '<span class="err">not set</span>'}</span>
     <b>Quota</b><span>${qt}</span>
     <b>Polling</b><span>every ${cfg.poll_minutes} min</span>
@@ -288,6 +409,7 @@ $("#settingsBtn").onclick = async () => {
     try { const r = await api("/api/email/scan", {method: "POST"}); toast(`${r.checked} new email(s) · ${r.added.length} added · ${r.queued} to review`); S.close(); load(); }
     catch (e) { toast(e.message); se.disabled = false; se.textContent = "Scan email now"; }
   };
+  $("#themeSel").onchange = e => setTheme(e.target.value);
   $("#copyTok").onclick = async () => { try { await navigator.clipboard.writeText($("#itok").textContent); toast("Copied"); } catch { toast("Select and copy it manually"); } };
   $("#rotTok").onclick = async () => {
     if (!confirm("Make a new import key? The extension will stop syncing until you paste the new one into it.")) return;

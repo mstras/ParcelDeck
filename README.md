@@ -24,6 +24,8 @@ Features
 - Background polling + optional 17TRACK webhook for near-instant updates
 - Amazon orders via a small Chrome extension (uses your browser's Amazon sign-in, no password stored)
 - Push/email notifications on status changes via Apprise (ntfy, Pushover, Telegram, Discord, email…)
+- Journey map for each package: every scan location connected in order, latest position highlighted
+- Light and dark mode that follows your device (or pick one in ⚙︎)
 - Installable on iPhone home screen (PWA), username/password login
 
 ## Deploy
@@ -132,6 +134,24 @@ Privacy & security
   Make a new one any time with ⚙︎ → *New key* (or pin it with `IMPORT_TOKEN`).
 - Automating your Amazon account is against Amazon's terms. The extension stays at roughly human browsing
   levels on your own browser and IP, but use it knowing that.
+
+## Map
+
+Open a package to see its journey: every scan location on a map, connected in order, with the latest position
+highlighted (green once delivered). Long legs like China → US are drawn as gentle arcs.
+
+- Carrier scan locations are free text ("KEARNY NJ DISTRIBUTION CENTER"), so ParcelDeck cleans them up and looks the
+  city up on [OpenStreetMap Nominatim](https://nominatim.org/) — at most one request per second, and each place is
+  cached, so it's only ever looked up once. Only place names leave your server, never tracking numbers.
+- Map tiles come from [CARTO](https://carto.com/basemaps/) (light or dark to match the app), © OpenStreetMap contributors.
+- Scans without a usable place ("In transit", or only a country) are left off the map.
+- `MAP_ENABLED=false` turns it off; `GEOCODER_URL` can point at your own Nominatim.
+
+## Appearance
+
+ParcelDeck follows your device's light/dark setting. To force one, open ⚙︎ → **Appearance** (saved per browser).
+
+<p><img src="docs/screenshots/list-light.png" width="260" alt="Light mode"></p>
 
 ## Notifications
 

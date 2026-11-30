@@ -24,6 +24,9 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
+from starlette.staticfiles import StaticFiles
+
+from . import geo
 
 # ---------------------------------------------------------------- config
 API_KEY = os.getenv("TRACK17_API_KEY", "").strip()
@@ -130,6 +133,7 @@ def init_db():
                 number TEXT PRIMARY KEY, label TEXT, sender TEXT, subject TEXT, email_date TEXT,
                 confidence TEXT, status TEXT DEFAULT 'pending', created_at TEXT)"""
         )
+    GEO.init_table()
 
 
 def row_to_dict(r: sqlite3.Row, full: bool = False) -> dict:
@@ -219,6 +223,8 @@ def parse_track(item: dict) -> dict:
         providers_out.append({"key": prov.get("key"), "name": pname, "homepage": prov.get("homepage"),
                               "tel": prov.get("tel"), "country": prov.get("country")})
         for e in p.get("events") or []:
+            addr = e.get("address") or {}
+            coords = addr.get("coordinates") or {}
             events.append({
                 "time": e.get("time_iso") or e.get("time_utc") or "",
                 "time_utc": e.get("time_utc") or "",
@@ -226,6 +232,13 @@ def parse_track(item: dict) -> dict:
                 "location": e.get("location") or "",
                 "stage": e.get("stage") or "",
                 "provider": pname,
+                # structured address / coordinates when 17TRACK has them (used for the map)
+                "country": addr.get("country") or "",
+                "city": addr.get("city") or "",
+                "state": addr.get("state") or "",
+                "postal": addr.get("postal_code") or "",
+                "lat": coords.get("latitude"),
+                "lon": coords.get("longitude"),
             })
     events.sort(key=lambda e: e["time_utc"] or e["time"], reverse=True)
     carrier_code = item.get("carrier")
@@ -266,7 +279,9 @@ async def store_track(item: dict):
             f"UPDATE packages SET {sets}, registered=1, register_error='', last_checked=?, updated_at=? WHERE number=?",
             (*parsed.values(), now_iso(), now_iso(), number),
         )
-    new_count = len(json.loads(parsed["events_json"]))
+    new_events = json.loads(parsed["events_json"])
+    GEO.enqueue([q for q in (_geo_query(e) for e in new_events) if q])
+    new_count = len(new_events)
     changed = parsed["status"] != old_status and parsed["status"] in NOTIFY_ON
     # On the very first fetch of a new package, only alert for "action" statuses, not routine "In transit".
     first_fetch_noise = old_status == "Pending" and parsed["status"] in ("InTransit", "InfoReceived", "NotFound")
@@ -345,6 +360,47 @@ async def poller():
         await asyncio.sleep(POLL_MINUTES * 60)
 
 
+# ---------------------------------------------------------------- map / route
+GEO = geo.Geocoder(db)
+
+
+def _geo_query(e: dict):
+    """(query, countrycode) for an event, or None. Skipped when 17TRACK already gave coordinates."""
+    if e.get("lat") is not None and e.get("lon") is not None:
+        return None
+    loc = e.get("location") or ", ".join(x for x in (e.get("city"), e.get("state"), e.get("postal")) if x)
+    return geo.clean_location(loc, e.get("country") or "")
+
+
+def build_route(events: list[dict]) -> dict:
+    """Group events (newest-first in storage) into located stops, oldest first."""
+    seq = list(reversed(events))
+    queries = [_geo_query(e) for e in seq]
+    keys = [GEO.key(*q) if q else None for q in queries]
+    cache = GEO.lookup([k for k in keys if k])
+    missing = [q for q, k in zip(queries, keys) if k and k not in cache]
+    GEO.enqueue(missing)
+    stops = []
+    for e, q, k in zip(seq, queries, keys):
+        if e.get("lat") is not None and e.get("lon") is not None:
+            lat, lon, place_key = float(e["lat"]), float(e["lon"]), f"{e['lat']:.3f},{e['lon']:.3f}"
+        elif k and k in cache and cache[k][3]:
+            lat, lon, place_key = cache[k][0], cache[k][1], k
+        else:
+            continue
+        ev = {"time": e.get("time", ""), "description": e.get("description", ""), "provider": e.get("provider", "")}
+        if stops and stops[-1]["key"] == place_key:  # same place as previous scan: merge
+            stops[-1]["events"].append(ev)
+            continue
+        stops.append({"key": place_key, "lat": lat, "lon": lon, "place": e.get("location") or (q[0] if q else ""),
+                      "events": [ev]})
+    for st in stops:
+        del st["key"]
+    # "unlocated" = scans with a real place name that the geocoder couldn't find (not country-only/"In transit").
+    return {"enabled": geo.MAP_ENABLED, "stops": stops, "pending": len(set(k for k in keys if k and k not in cache)),
+            "unlocated": sum(1 for k in keys if k and k in cache and not cache[k][3])}
+
+
 # ---------------------------------------------------------------- notifications
 async def notify(title: str, body: str) -> bool:
     if not APPRISE_URLS:
@@ -372,7 +428,7 @@ async def lifespan(app: FastAPI):
     else:
         log.warning("APP_PASSWORD is empty — ParcelDeck is NOT password protected")
     asyncio.create_task(load_carriers())
-    tasks = [asyncio.create_task(poller())]
+    tasks = [asyncio.create_task(poller()), asyncio.create_task(GEO.worker())]
     if EMAIL_ENABLED:
         tasks.append(asyncio.create_task(email_poller()))
     yield
@@ -381,6 +437,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="ParcelDeck", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
 # ---------------------------------------------------------------- auth
@@ -531,6 +588,7 @@ async def config():
         "webhook_url": (PUBLIC_URL + "/api/webhook/17track") if PUBLIC_URL else "",
         "auth": AUTH_ENABLED,
         "import_token": _import_token(),
+        "map": geo.MAP_ENABLED,
         "public_url": PUBLIC_URL,
         "user": APP_USERNAME if AUTH_ENABLED else "",
         "email": {
@@ -809,6 +867,12 @@ def _get(pid: int) -> sqlite3.Row:
 @app.get("/api/packages/{pid}")
 async def get_package(pid: int):
     return row_to_dict(_get(pid), full=True)
+
+
+@app.get("/api/packages/{pid}/route")
+async def package_route(pid: int):
+    r = _get(pid)
+    return build_route(json.loads(r["events_json"] or "[]"))
 
 
 class PatchIn(BaseModel):
