@@ -227,6 +227,7 @@ async function openDetail(id) {
   <div class="db">
     <div class="kv">
       <b>Carrier</b><span>${esc(p.carrier_name || "Detecting…")}${p.carrier_code ? ` <span class="prov">#${p.carrier_code}</span>` : ""}</span>
+      ${p.tracker === "usps-web" ? `<b>Source</b><span>usps.com, via the ParcelDeck Chrome extension</span>` : ""}
       ${eta(p) ? `<b>Estimated</b><span>${eta(p)}</span>` : ""}
       <b>Added</b><span>${fmt(p.created_at)}</span>
       <b>Checked</b><span>${p.last_checked ? ago(p.last_checked) : "never"}</span>
@@ -259,7 +260,10 @@ async function openDetail(id) {
     const a = ev.target.dataset?.a; if (!a) return;
     try {
       if (a === "close") return D.close();
-      if (a === "refresh") { ev.target.disabled = true; await api(`/api/packages/${id}/refresh`, {method: "POST"}); toast("Refreshed"); }
+      if (a === "refresh") {
+        if (p.tracker === "usps-web") { toast("USPS packages are updated by the Chrome extension — use Sync now in its popup"); return; }
+        ev.target.disabled = true; await api(`/api/packages/${id}/refresh`, {method: "POST"}); toast("Refreshed");
+      }
       if (a === "rename") { const l = prompt("Label", p.label || ""); if (l === null) return; await api("/api/packages/" + id, {method: "PATCH", body: {label: l}}); }
       if (a === "archive") { await api("/api/packages/" + id, {method: "PATCH", body: {archived: !p.archived}}); D.close(); load(); return; }
       if (a === "delete") { if (!confirm("Delete this package? (Its 17TRACK quota is not refunded.)")) return; await api("/api/packages/" + id, {method: "DELETE"}); D.close(); load(); return; }

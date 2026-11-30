@@ -69,11 +69,55 @@ function parseTracking(doc) {
   return { tracking_id: tid.replace(/-/g, "").toUpperCase(), carrier, status };
 }
 
+// ---------------------------------------------------------------- USPS (tools.usps.com TrackConfirmAction)
+const USPS_DATE = /^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})(?:[,\s]+(?:at\s+)?\d{1,2}:\d{2}\s*[ap]\.?m\.?)?$/i;
+const USPS_LOC = /^[A-Z][A-Z0-9 .'&\/-]*,?\s+[A-Z]{2}(?:\s+\d{5})?$|DISTRIBUTION CENTER|NETWORK|FACILITY|^[A-Z][A-Z .'-]+, [A-Z]{2}$/;
+const USPS_NOISE = /^(see (all|less) tracking history|tracking history|product information|feedback|text & email updates|remove|copy|edit)$/i;
+
+function parseUsps(doc, url) {
+  const t = docText(doc.body || doc);
+  let number = "";
+  try { number = (new URL(url).searchParams.get("tLabels") || "").split(",")[0]; } catch {}
+  number = (number || (t.match(/Tracking Number:?\s*\n?\s*([A-Z0-9]{10,34})/i) || [])[1] || "").replace(/\s/g, "").toUpperCase();
+
+  const events = [], seen = new Set();
+  const push = (description, location, time) => {
+    description = (description || "").replace(/\s+/g, " ").trim();
+    if (!description || USPS_NOISE.test(description) || description.length > 200) return;
+    const k = description + "|" + time;
+    if (seen.has(k)) return;
+    seen.add(k);
+    events.push({ description, location: (location || "").replace(/\s+/g, " ").trim(), time: (time || "").replace(/\s+/g, " ").trim() });
+  };
+  // 1) Structured scan steps.
+  for (const st of doc.querySelectorAll(".tb-step")) {
+    const q = sel => { const el = st.querySelector(sel); return el ? docText(el).replace(/\n/g, " ").trim() : ""; };
+    push(q(".tb-status-detail") || docText(st).split("\n")[0], q(".tb-location"), q(".tb-date"));
+  }
+  // 2) Plain-text fallback: "<status>\n<CITY, ST ZIP>\n<Month D, YYYY, h:mm pm>".
+  if (!events.length) {
+    const lines = t.split("\n").map(x => x.trim()).filter(Boolean);
+    lines.forEach((ln, i) => {
+      if (ln.length > 45 || !USPS_DATE.test(ln)) return;
+      const prev = lines[i - 1] || "", prev2 = lines[i - 2] || "";
+      if (USPS_LOC.test(prev) && prev2 && !USPS_DATE.test(prev2)) push(prev2, prev, ln);
+      else if (prev && !USPS_DATE.test(prev)) push(prev, "", ln);
+    });
+  }
+  const head = doc.querySelector(".tb-status, .delivery_status h2, .banner-header, .current-step .tb-status-detail");
+  const status = head ? docText(head).split("\n")[0].trim() : (events[0]?.description || "");
+  const expected = ((t.match(/Expected Delivery (?:by|on)[\s\S]{0,80}?\d{4}/i) || [])[0] || "").replace(/\s+/g, " ");
+  const notFound = !events.length && /not yet in system|Status Not Available|could not locate|no record of that item|tracking information.*not available/i.test(t);
+  const looksLikeUsps = /usps|tracking number|track another package/i.test(t);
+  return { number, status, expected, events, not_found: notFound, blocked: !events.length && !notFound && !looksLikeUsps };
+}
+
 function parseHtml(kind, html, url, base) {
   const doc = new DOMParser().parseFromString(html, "text/html");
+  if (kind === "usps") return parseUsps(doc, url);
   if (isSignIn(doc, url)) return { signin: true };
   if (kind === "orders") return { signin: false, shipments: parseOrders(doc, base) };
   return { signin: false, ...parseTracking(doc) };
 }
 
-if (typeof module !== "undefined") module.exports = { docText, parseOrders, parseTracking, parseHtml };
+if (typeof module !== "undefined") module.exports = { docText, parseOrders, parseTracking, parseUsps, parseHtml };

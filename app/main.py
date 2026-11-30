@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from pydantic import BaseModel
 from starlette.staticfiles import StaticFiles
 
-from . import geo
+from . import geo, usps_web
 
 # ---------------------------------------------------------------- config
 API_KEY = os.getenv("TRACK17_API_KEY", "").strip()
@@ -67,6 +67,9 @@ EMAIL_STATE = {"last_scan": "", "last_error": "", "last_checked": 0, "last_added
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 log = logging.getLogger("parceldeck")
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
+
+USPS_TRACKER = os.getenv("USPS_TRACKER", "auto").lower()  # auto | 17track
+USPS_WAITING = "Waiting for the ParcelDeck Chrome extension to check usps.com"
 
 STATUS_LABELS = {
     "NotFound": "Not found yet",
@@ -127,6 +130,15 @@ def init_db():
             c.execute("ALTER TABLE packages ADD COLUMN source TEXT DEFAULT ''")
         if "link" not in cols:
             c.execute("ALTER TABLE packages ADD COLUMN link TEXT DEFAULT ''")
+        if "tracker" not in cols:  # '17track' (default) or 'usps-web' (USPS read from usps.com by the extension)
+            c.execute("ALTER TABLE packages ADD COLUMN tracker TEXT DEFAULT '17track'")
+        # USPS numbers 17TRACK refused (USPS access policy) -> track them via usps.com in the extension.
+        c.execute("""UPDATE packages SET tracker='usps-web', register_error='',
+                     last_event=CASE WHEN events_json IN ('[]','') THEN ? ELSE last_event END
+                     WHERE tracker='17track' AND (register_error LIKE '%-18019823%'
+                           OR (register_error LIKE '%USPS%' AND register_error LIKE '%21051%'))""", (USPS_WAITING,))
+        if USPS_TRACKER == "17track":  # 17TRACK USPS access enabled: hand them back
+            c.execute("UPDATE packages SET tracker='17track', registered=0 WHERE tracker='usps-web'")
         c.execute("CREATE TABLE IF NOT EXISTS email_seen (key TEXT PRIMARY KEY, seen_at TEXT)")
         c.execute(
             """CREATE TABLE IF NOT EXISTS suggestions (
@@ -263,7 +275,11 @@ async def store_track(item: dict):
     number = item.get("number")
     if not number:
         return
-    parsed = parse_track(item)
+    await store_parsed(number, parse_track(item))
+
+
+async def store_parsed(number: str, parsed: dict):
+    """Write tracking columns for a package, then geocode + notify on status change."""
     with db() as c:
         row = c.execute("SELECT * FROM packages WHERE number=?", (number,)).fetchone()
         if not row:
@@ -316,6 +332,10 @@ async def register_numbers(numbers: list[tuple[str, Optional[int]]]):
             for rj in data.get("rejected") or []:
                 if _already_registered(rj):
                     c.execute("UPDATE packages SET registered=1, register_error='' WHERE number=?", (rj.get("number"),))
+                elif usps_web.is_usps_block(rj.get("error") or {}) and USPS_TRACKER != "17track":
+                    c.execute("""UPDATE packages SET tracker='usps-web', register_error='', carrier_name='USPS',
+                                 carrier_code=21051, last_event=? WHERE number=?""", (USPS_WAITING, rj.get("number")))
+                    log.info("%s: USPS not available on 17TRACK plan; will track via usps.com (extension)", rj.get("number"))
                 else:
                     c.execute("UPDATE packages SET register_error=? WHERE number=?", (_rejection_msg(rj), rj.get("number")))
 
@@ -339,7 +359,8 @@ async def refresh_numbers(numbers: list[str]):
 async def poll_once():
     with db() as c:
         rows = c.execute(
-            "SELECT number, registered FROM packages WHERE archived=0 AND status NOT IN ('Delivered','Expired')"
+            "SELECT number, registered FROM packages WHERE archived=0 AND status NOT IN ('Delivered','Expired') "
+            "AND tracker='17track'"
         ).fetchall()
     unreg = [(r["number"], None) for r in rows if not r["registered"]]
     if unreg:
@@ -717,6 +738,64 @@ async def import_amazon(body: AmazonImportIn, request: Request):
     return {"added": added, "updated": updated, "no_tracking": no_tracking}
 
 
+# ---------------------------------------------------------------- USPS via usps.com (extension)
+@app.post("/api/import/usps/pending")
+async def usps_pending(request: Request):
+    """USPS packages the extension should look up on usps.com (oldest check first)."""
+    if not import_authorized(request):
+        raise HTTPException(401, "bad import token")
+    with db() as c:
+        rows = c.execute("""SELECT number, label FROM packages WHERE tracker='usps-web' AND archived=0
+                            AND status NOT IN ('Delivered','Expired') ORDER BY COALESCE(NULLIF(last_checked,''), '0')""").fetchall()
+    return {"packages": [{"number": r["number"], "label": r["label"]} for r in rows]}
+
+
+class UspsEvent(BaseModel):
+    time: str = ""
+    description: str = ""
+    location: str = ""
+
+
+class UspsResult(BaseModel):
+    number: str
+    status: str = ""
+    expected: str = ""
+    events: list[UspsEvent] = []
+    not_found: bool = False
+
+
+class UspsImportIn(BaseModel):
+    results: list[UspsResult]
+
+
+@app.post("/api/import/usps")
+async def usps_import(body: UspsImportIn, request: Request):
+    if not import_authorized(request):
+        raise HTTPException(401, "bad import token")
+    updated, unknown = 0, 0
+    for res in body.results[:50]:
+        num = re.sub(r"[\s\-]", "", res.number).upper()
+        with db() as c:
+            row = c.execute("SELECT tracker, events_json FROM packages WHERE number=?", (num,)).fetchone()
+        if not row:
+            unknown += 1  # a page the user viewed for a package ParcelDeck doesn't track: ignore
+            continue
+        if row["tracker"] != "usps-web" and row["events_json"] not in ("[]", "", None):
+            continue  # 17TRACK has it covered
+        if res.not_found and not res.events:
+            with db() as c:
+                c.execute("UPDATE packages SET last_checked=?, last_event=? WHERE number=?",
+                          (now_iso(), "USPS has no tracking information for this number yet", num))
+            continue
+        parsed = usps_web.build(res.model_dump())
+        await store_parsed(num, parsed)
+        with db() as c:
+            c.execute("UPDATE packages SET tracker='usps-web' WHERE number=?", (num,))
+        updated += 1
+    log.info("USPS (usps.com) import: %d updated, %d not tracked here", updated, unknown)
+    return {"updated": updated, "unknown": unknown}
+
+
 @app.post("/api/import/token/rotate")
 async def rotate_token(request: Request):
     if AUTH_ENABLED and not valid_session(request.cookies.get(COOKIE, "")):
@@ -905,6 +984,8 @@ async def patch_package(pid: int, body: PatchIn):
 @app.post("/api/packages/{pid}/refresh")
 async def refresh_package(pid: int):
     r = _get(pid)
+    if r["tracker"] == "usps-web":  # updated by the Chrome extension from usps.com
+        return row_to_dict(r, full=True)
     if not r["registered"]:
         await register_numbers([(r["number"], r["carrier_code"])])
     elif r["status"] in FINAL_STATUSES or r["status"] == "NotFound":

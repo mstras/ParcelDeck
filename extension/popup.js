@@ -12,11 +12,13 @@ function ago(t) {
 function render(last) {
   const el = $("#status");
   if (!last) { el.innerHTML = '<span class="muted">Not synced yet</span>'; return; }
-  el.innerHTML = last.ok
-    ? `<span class="ok">✓ Synced ${ago(last.at)}</span>
-       <span>${last.shipments} shipment${last.shipments === 1 ? "" : "s"} in the last 30 days, ${last.with_tracking} with tracking ID</span>
-       <span class="muted">${last.added ? `${last.added} new sent to ParcelDeck` : "Nothing new"}</span>`
-    : `<span class="bad">⚠ ${esc(last.error)}</span><span class="muted">${ago(last.at)}</span>`;
+  const u = last.usps;
+  const amazonLine = last.ok_amazon === false || (last.ok === false && last.shipments === undefined) ? "" :
+    `<span>Amazon: ${last.shipments} shipment${last.shipments === 1 ? "" : "s"} (30 days), ${last.added ? `${last.added} new` : "nothing new"}</span>`;
+  const uspsLine = !u ? "" : !u.ok ? "" : u.pending ? `<span>USPS: checked ${u.checked} of ${u.pending} on usps.com, ${u.updated} updated</span>`
+    : `<span class="muted">USPS: nothing to check</span>`;
+  el.innerHTML = (last.ok ? `<span class="ok">✓ Synced ${ago(last.at)}</span>` : `<span class="bad">⚠ ${esc(last.error)}</span><span class="muted">${ago(last.at)}</span>`)
+    + amazonLine + uspsLine;
 }
 
 chrome.storage.local.get("last").then(({ last }) => render(last));

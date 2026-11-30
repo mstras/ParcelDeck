@@ -103,10 +103,25 @@ Limits: Amazon packages delivered by Amazon itself often don't include a trackin
 into your Amazon account). Those can't be picked up. Google Workspace (company) accounts don't allow app passwords.
 To revoke access, delete the app password in your Google account.
 
+## USPS
+
+Since April 1, 2026, USPS only gives tracking data through its API to shippers and licensed services, so
+17TRACK rejects USPS numbers on plans without USPS access. ParcelDeck handles this automatically:
+
+- When 17TRACK refuses a USPS number, the package switches to **tracked via usps.com**.
+- The Chrome extension (below) opens each of those packages' public tracking page on usps.com in your browser,
+  about once an hour while Chrome is open (max 10 per run, a few seconds apart), and sends the status and scans
+  to ParcelDeck. Timeline, map and notifications work as usual.
+- Opening a USPS tracking page yourself in Chrome also updates that package.
+- If your 17TRACK plan later gets USPS access, set `USPS_TRACKER=17track` to hand them back.
+
+Automated access to usps.com is likely against USPS's website terms. The extension keeps to roughly what a
+person checking their own packages would do, from your own browser, but use it knowing that.
+
 ## Amazon (Chrome extension)
 
 Amazon has no API for your own orders, and its shipping emails often leave out the tracking number. The
-**ParcelDeck for Amazon** extension fills that gap using the Amazon sign-in already in your Chrome:
+**ParcelDeck for Amazon & USPS** extension fills that gap using the Amazon sign-in already in your Chrome:
 
 <p>
   <img src="docs/screenshots/extension-popup.png" width="300" alt="Extension popup">

@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>ParcelDeck for Amazon — Settings</title>
+<title>ParcelDeck for Amazon &amp; USPS — Settings</title>
 <link rel="stylesheet" href="ui.css">
 <style>
 body{display:flex;justify-content:center;padding:40px 16px}
@@ -12,7 +12,7 @@ ol{margin:0;padding-left:20px;color:var(--muted);font-size:13px;display:grid;gap
 </head>
 <body>
 <main>
-  <h1><img src="icons/48.png" width="24" height="24" alt="">ParcelDeck for Amazon</h1>
+  <h1><img src="icons/48.png" width="24" height="24" alt="">ParcelDeck for Amazon &amp; USPS</h1>
   <ol>
     <li>In ParcelDeck, open ⚙︎ and copy the <b>Server URL</b> and <b>Import key</b> from the Chrome extension row.</li>
     <li>Paste them below and click <b>Save &amp; test</b>. Chrome will ask to allow access to your ParcelDeck site.</li>
@@ -23,7 +23,7 @@ ol{margin:0;padding-left:20px;color:var(--muted);font-size:13px;display:grid;gap
   <label>Check Amazon every (minutes)<input id="interval" type="number" min="15" step="15"></label>
   <label class="row" style="color:var(--text)"><input id="enabled" type="checkbox" style="width:auto"> Sync automatically</label>
   <div class="row"><button id="save">Save &amp; test</button><span id="msg" class="muted"></span></div>
-  <p class="muted">Only Amazon order and tracking pages are read, using the Amazon sign-in already in this browser. Your Amazon password is never seen or stored. Data goes only to the ParcelDeck URL above.</p>
+  <p class="muted">Only Amazon order/tracking pages and USPS tracking pages (tools.usps.com) are read, using this browser. Your Amazon password is never seen or stored. Data goes only to the ParcelDeck URL above.</p>
 </main>
 <script src="options.js"></script>
 </body>
