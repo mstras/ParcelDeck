@@ -72,13 +72,25 @@ async function setLast(info) {
 }
 
 async function post(s, path, body) {
-  const res = await fetch(new URL(path, s.server).href, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: "Bearer " + s.token },
-    body: JSON.stringify(body),
-  });
+  const payload = JSON.stringify(body);
+  let res;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    res = await fetch(new URL(path, s.server).href, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + s.token },
+      body: payload,
+    });
+    if (res.status < 500 || attempt === 2) break;
+    await sleep(3000);  // brief proxy/server hiccup: retry once
+  }
   if (res.status === 401) throw new Error("ParcelDeck rejected the import key — copy it again from ParcelDeck ⚙︎");
-  if (!res.ok) throw new Error(`ParcelDeck returned HTTP ${res.status}`);
+  if (!res.ok) {
+    // Say which call failed and what answered, e.g. a reverse proxy's error page.
+    const text = (await res.text().catch(() => "")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160);
+    console.warn("ParcelDeck", path, res.status, `${payload.length} bytes sent`, text);
+    throw new Error(`ParcelDeck returned HTTP ${res.status} for ${path} (${Math.round(payload.length / 1024)} KB sent)` +
+                    (text ? ` — "${text}"` : ""));
+  }
   return res.json();
 }
 
