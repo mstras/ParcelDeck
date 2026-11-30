@@ -279,10 +279,23 @@ async function openDetail(id) {
 
 // ---- journey map
 let currentDetail = null, mapState = null, leafletP = null;
-const TILES = {
-  light: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-  dark: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-};
+// Map tiles. Default: Esri gray canvas (no key needed; base + label layers).
+// With CARTO_API_KEY set on the server: CARTO Positron / Dark Matter (CARTO requires a key since Sept 2026).
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/";
+const ESRI_ATTR = 'Tiles &copy; <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a> &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors';
+const CARTO_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
+function tileLayers(dark) {
+  const t = cfg.map_tiles || {provider: "esri"};
+  if (t.provider === "carto" && t.key) {
+    const style = dark ? "dark_all" : "light_all";
+    return [L.tileLayer(`https://basemaps.cartocdn.com/rastertiles/${style}/{z}/{x}/{y}.png?key=${encodeURIComponent(t.key)}`,
+                        {maxZoom: 18, attribution: CARTO_ATTR})];
+  }
+  const v = dark ? "World_Dark_Gray" : "World_Light_Gray";
+  const opts = {maxNativeZoom: 16, maxZoom: 18};
+  return [L.tileLayer(`${ESRI}${v}_Base/MapServer/tile/{z}/{y}/{x}`, {...opts, attribution: ESRI_ATTR}),
+          L.tileLayer(`${ESRI}${v}_Reference/MapServer/tile/{z}/{y}/{x}`, opts)];
+}
 function loadLeaflet() {
   if (window.L) return Promise.resolve();
   return leafletP ||= new Promise((res, rej) => {
@@ -334,10 +347,7 @@ async function loadRoute(id, status, tries = 0) {
 function drawMap(stops, status) {
   if (mapState) { mapState.map.remove(); mapState = null; }
   const map = L.map("map", { scrollWheelZoom: false, zoomSnap: 0.5 });
-  const tiles = L.tileLayer(TILES[isDark() ? "dark" : "light"], {
-    subdomains: "abcd", maxZoom: 18,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>',
-  }).addTo(map);
+  const tiles = L.layerGroup(tileLayers(isDark())).addTo(map);
   const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
   const ll = unwrap(stops), path = [ll[0]];
   for (let i = 1; i < ll.length; i++) path.push(...arc(ll[i - 1], ll[i]).slice(1));
@@ -357,7 +367,11 @@ function drawMap(stops, status) {
   mapState = { map, tiles };
   setTimeout(() => map.invalidateSize(), 50);
 }
-document.addEventListener("pd-theme", () => { if (mapState) mapState.tiles.setUrl(TILES[isDark() ? "dark" : "light"]); });
+document.addEventListener("pd-theme", () => {
+  if (!mapState) return;
+  mapState.tiles.clearLayers();
+  tileLayers(isDark()).forEach(l => mapState.tiles.addLayer(l));
+});
 
 async function add(body, btn) {
   btn.disabled = true;

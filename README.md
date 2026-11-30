@@ -143,7 +143,8 @@ highlighted (green once delivered). Long legs like China → US are drawn as gen
 - Carrier scan locations are free text ("KEARNY NJ DISTRIBUTION CENTER"), so ParcelDeck cleans them up and looks the
   city up on [OpenStreetMap Nominatim](https://nominatim.org/) — at most one request per second, and each place is
   cached, so it's only ever looked up once. Only place names leave your server, never tracking numbers.
-- Map tiles come from [CARTO](https://carto.com/basemaps/) (light or dark to match the app), © OpenStreetMap contributors.
+- Map tiles: Esri's light/dark gray map by default (no key needed, follows the app theme). For [CARTO](https://carto.com/basemaps/)'s
+  Positron / Dark Matter instead, get a free key at carto.com/basemaps/apikey and set `CARTO_API_KEY`.
 - Scans without a usable place ("In transit", or only a country) are left off the map.
 - `MAP_ENABLED=false` turns it off; `GEOCODER_URL` can point at your own Nominatim.
 

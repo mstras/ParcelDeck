@@ -589,6 +589,7 @@ async def config():
         "auth": AUTH_ENABLED,
         "import_token": _import_token(),
         "map": geo.MAP_ENABLED,
+        "map_tiles": {"provider": "carto", "key": geo.CARTO_API_KEY} if geo.CARTO_API_KEY else {"provider": "esri"},
         "public_url": PUBLIC_URL,
         "user": APP_USERNAME if AUTH_ENABLED else "",
         "email": {

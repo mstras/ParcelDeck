@@ -17,6 +17,9 @@ log = logging.getLogger("parceldeck")
 
 GEOCODER_URL = os.getenv("GEOCODER_URL", "https://nominatim.openstreetmap.org").rstrip("/")
 MAP_ENABLED = os.getenv("MAP_ENABLED", "true").lower() in ("1", "true", "yes")
+# Map tiles: Esri gray canvas works without a key. CARTO (since Sept 2026) needs a free key from
+# carto.com/basemaps/apikey; when CARTO_API_KEY is set, CARTO's Positron / Dark Matter are used instead.
+CARTO_API_KEY = os.getenv("CARTO_API_KEY", "").strip()
 USER_AGENT = os.getenv("GEOCODER_USER_AGENT", "ParcelDeck/1.2 (self-hosted package tracker; github.com/mstras/ParcelDeck)")
 
 US_STATES = set("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY "
